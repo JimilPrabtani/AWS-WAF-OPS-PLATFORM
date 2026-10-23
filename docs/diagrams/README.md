@@ -6,7 +6,7 @@ Excalidraw extension in VS Code, which edits them in place.
 
 | File | Shows |
 |---|---|
-| `waf-ops-architecture.excalidraw` | Request path for both environments, the rule ladder with per-environment modes, the blocked direct-origin path, and log delivery |
+| `waf-ops-architecture.excalidraw` | Request path for both environments including the `/api/*` origin path, the rule ladder with per-environment modes, the blocked direct-origin path, log delivery and detection, and the always-on security baseline |
 
 ## Exporting for the README
 
@@ -23,5 +23,4 @@ original, and an exported image alone cannot be revised.
 
 The rule ladder in this diagram mirrors `envs/dev/rules.tf` and
 `envs/prod/rules.tf`. If you change a rule's mode, change it here too — a
-diagram that disagrees with the code is worse than no diagram, and it is the
-kind of thing an interviewer notices.
+diagram that disagrees with the code is worse than no diagram.

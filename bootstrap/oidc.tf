@@ -9,7 +9,7 @@
 # and checks the token's claims against the role's trust policy. If they match,
 # STS issues short-lived credentials.
 #
-# The consequences are what matter in an interview:
+# The consequences:
 #   - Nothing long-lived exists to leak. There is no secret in the repo, in
 #     GitHub, on a laptop, or in a screenshot.
 #   - The trust policy is scoped to ONE repository and ONE ref/environment.

@@ -75,7 +75,7 @@ rule that is working exactly as designed.
 
 ## What would be different with production traffic
 
-Notes to have ready, because this is the follow-up question:
+Operationally, all of this changes with real traffic:
 
 - A one-hour synthetic sample is not a tuning window. Real tuning needs at least
   a week, and should span a weekly seasonality cycle.

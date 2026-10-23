@@ -3,9 +3,6 @@
 # This project's budget posture is "nothing runs at rest". That is a claim, and
 # an unverified claim is a wish -- so this job checks it daily and fails loudly
 # if anything tagged for this project is still alive.
-#
-# Turning the budget constraint into a demonstrated control is worth more than
-# the constraint itself.
 name: drift
 
 on:

@@ -4,7 +4,7 @@
 
 # Origin Access Control, not the legacy Origin Access Identity. OAC supports
 # SSE-KMS and all regions, signs with SigV4, and is what AWS recommends for new
-# distributions. Knowing the difference is a standard interview question.
+# distributions.
 resource "aws_cloudfront_origin_access_control" "site" {
   name                              = "${var.name}-oac"
   description                       = "Signs CloudFront's requests to the private S3 origin"
@@ -31,8 +31,7 @@ data "aws_cloudfront_origin_request_policy" "api_all_viewer" {
 }
 
 # Free, visible security wins the prototype left on the table. These appear in
-# every response and show up immediately in a securityheaders.io scan, which
-# makes them worth a screenshot in the README.
+# every response and show up immediately in a securityheaders.io scan.
 resource "aws_cloudfront_response_headers_policy" "site" {
   name = "${var.name}-security-headers"
 
@@ -169,8 +168,7 @@ resource "aws_cloudfront_distribution" "site" {
 
     # minimum_protocol_version cannot be raised while using the default
     # *.cloudfront.net certificate -- CloudFront pins it. Enforcing TLS 1.2+
-    # requires a custom domain with an ACM certificate. See open decision #7 in
-    # docs/PLAN.md.
+    # requires a custom domain with an ACM certificate.
   }
 
   lifecycle {

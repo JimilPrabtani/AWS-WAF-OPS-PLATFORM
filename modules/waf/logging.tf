@@ -8,8 +8,8 @@
 #
 # CloudWatch Logs rather than Kinesis Firehose -> S3 -> Athena. Firehose is the
 # right architecture at scale but it bills continuously, which does not fit a
-# deploy-and-destroy posture. Logs Insights gives the same demonstration value
-# for cents. See docs/COST-MODEL.md.
+# deploy-and-destroy posture. Logs Insights covers the query workload here for
+# cents. See docs/COST-MODEL.md.
 # ---------------------------------------------------------------------------
 
 data "aws_caller_identity" "current" {}

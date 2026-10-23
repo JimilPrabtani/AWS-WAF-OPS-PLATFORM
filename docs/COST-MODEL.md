@@ -1,7 +1,7 @@
 # Cost model
 
-Verified against AWS pricing pages for us-east-1. Re-check before publishing;
-prices change.
+Verified against AWS pricing pages for us-east-1. Prices change; re-check
+before relying on these figures.
 
 ## Rates
 
@@ -71,13 +71,11 @@ you can run, not money. Two notes on this configuration:
 - Managed rule groups have fixed published capacities; `AWSManagedRulesCommonRuleSet`
   is the largest item here by a wide margin.
 
-Very few candidates think about WCU at all. Reporting it is worth the two minutes.
-
 ## What was deliberately not built, and why
 
 | Considered | Cost | Decision |
 |---|---|---|
-| Firehose → S3 → Athena log pipeline | Always-on Firehose + storage | Rejected. CloudWatch Logs Insights gives ~90% of the demonstration value for cents |
+| Firehose → S3 → Athena log pipeline | Always-on Firehose + storage | Rejected. CloudWatch Logs Insights covers the query workload here for cents |
 | GuardDuty | Bills continuously | Rejected for a deploy-and-destroy project |
 | Security Hub | Needs time to populate | Rejected — nothing to show in a 3-hour window |
 | AWS Bot Control | $10 / Web ACL / month + per request | Rejected. Discussed in the threat model as the paid upgrade path |

@@ -129,10 +129,10 @@ because it spoofed Chrome. Evaded by one flag; blocks legitimate automation.
 queue, no undo except editing by hand. On shared or CGNAT addresses that is a
 permanent outage for innocent users.
 
-**Fixed by:** planned as `modules/auto-remediation` with DynamoDB TTLs
-(`docs/PLAN.md` phase 7). Note the gotcha recorded there: DynamoDB TTL deletion
-is best-effort and can lag up to 48 hours, so the pruning Lambda must query by
-`expires_at` rather than trust TTL deletion for correctness.
+**Fixed by:** planned as `modules/auto-remediation` with DynamoDB TTLs.
+Note the gotcha: DynamoDB TTL deletion is best-effort and can lag up to 48
+hours, so the pruning Lambda must query by `expires_at` rather than trust TTL
+deletion for correctness.
 
 ---
 

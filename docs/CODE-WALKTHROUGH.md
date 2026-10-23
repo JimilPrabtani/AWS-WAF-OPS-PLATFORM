@@ -1,8 +1,7 @@
 # Code walkthrough
 
 Read this before you touch anything. It explains what each file does and, more
-usefully, *why it is shaped that way* — including the three or four decisions
-that will get questioned in an interview.
+usefully, *why it is shaped that way*.
 
 ---
 
@@ -11,8 +10,8 @@ that will get questioned in an interview.
 **Terraform owns everything that *is*. Python owns everything that *happens*.**
 
 Buckets, distributions, Web ACLs, IP sets, alarms — Terraform. Attacks,
-legitimate-traffic checks, log queries, evidence bundles — Python. Be able to say
-that sentence; it is the cleanest justification for the rewrite.
+legitimate-traffic checks, log queries, evidence bundles — Python. That division
+is the justification for the rewrite.
 
 ---
 
@@ -30,8 +29,7 @@ what makes a truncated or corrupted state recoverable.
 **No DynamoDB lock table.** Terraform 1.11+ locks natively by writing a `.tflock`
 object into the state bucket (`use_lockfile = true` in the backend block). Older
 guides all tell you to create a DynamoDB table; it is no longer needed, and it
-would have been an always-on resource in an otherwise ephemeral project. Worth
-mentioning — it signals you are reading current docs rather than a 2021 blog post.
+would have been an always-on resource in an otherwise ephemeral project.
 
 ### `oidc.tf`
 The centrepiece. Three roles:
@@ -49,7 +47,7 @@ a `pull_request` subject, so it can never match the apply role's trust policy, n
 matter what the workflow file says. The gate is enforced by IAM, not by the CI
 config, and CI config is the thing a malicious PR can edit.
 
-**Why OIDC beats a stored key** (expect this question verbatim): the credential
+**Why OIDC beats a stored key:** the credential
 is short-lived, scoped to one repository and one ref, and does not exist at rest.
 There is no secret to leak from GitHub, a laptop, a screenshot, or a log.
 Revocation is deleting a role rather than rotating a key everywhere it was used.
@@ -65,9 +63,9 @@ The trailing explicit `Deny` on `iam:*`, `ec2:RunInstances`, `guardduty:*` is a
 belt-and-braces guard: an explicit deny beats any allow in IAM evaluation, so even
 a future over-broad statement cannot let this role touch IAM or start compute.
 
-> Expect to iterate on this policy. Apply, hit `AccessDenied`, add the one action,
-> commit. **Keep those commits** — the history of narrowing a policy is itself the
-> evidence that you did the work.
+> Expect to iterate on this policy. Apply, hit `AccessDenied`, add the one
+> action, commit. The history of narrowing the policy is useful evidence of how
+> it was derived.
 
 ---
 
@@ -127,8 +125,8 @@ it is `never_matches` — an empty set matches nothing, so `NOT(nothing)` is alw
 true and the `AND` collapses to just the real check. Without this, every rule's
 statement would have to be written out twice, once wrapped and once bare.
 
-Cost: about 1 WCU per rule, out of a 1500 WCU default budget. Mention that
-trade-off if asked — it shows you costed the abstraction.
+Cost: about 1 WCU per rule, out of a 1500 WCU default budget — cheap for the
+readability it buys.
 
 `aws_wafv2_ip_set.blocked` has `lifecycle { ignore_changes = [addresses] }`,
 because auto-remediation adds addresses at runtime. Without it, the next `apply`
@@ -180,7 +178,7 @@ Two things to know:
    name and the error does not tell you why.
 2. **CloudWatch Logs, not Firehose → S3 → Athena.** Firehose is the right
    architecture at scale but bills continuously, which breaks the deploy-and-destroy
-   posture. Logs Insights gives the same demonstration value for cents. Knowing
+   posture. Logs Insights covers the same query workload for cents. Knowing
    *why* you chose the cheaper option is the point.
 
 The `aws_cloudwatch_log_resource_policy` carries an `aws:SourceAccount` condition —
@@ -201,8 +199,8 @@ prototype's defect, and all three are load-bearing:
 
 That third one is the part worth explaining. Without it the bucket policy trusts
 the CloudFront *service* generally — meaning **any distribution in any AWS
-account** could read your bucket. It is a real, published misconfiguration class,
-and being able to explain it is worth more than the rest of the module.
+account** could read your bucket. It is a real, published misconfiguration
+class.
 
 Note what is deliberately **absent**: `aws_s3_bucket_website_configuration`. The
 S3 *website* endpoint cannot be used with OAC and requires a public bucket. That
@@ -295,8 +293,8 @@ test suite only escaped because it spoofed a Chrome user agent.
 
 ## 6. `policies/conftest/` — your own policies
 
-Checkov and tfsec findings are table stakes. These four Rego policies encode
-*this project's specific defects*, which is the part worth showing:
+Checkov and tfsec cover the generic cases. These four Rego policies encode
+*this project's specific defects*:
 
 | Policy | Fails the build when |
 |---|---|
@@ -305,7 +303,7 @@ Checkov and tfsec findings are table stakes. These four Rego policies encode
 | `logging_required` | A Web ACL exists with no logging configuration |
 | `no_terminating_allow` | Any rule uses a terminating `Allow` action |
 
-Each maps directly to a finding from the audit. That mapping is the story.
+Each maps directly to a finding from the audit.
 
 ---
 
@@ -327,9 +325,8 @@ Promoting it without tuning data is how you take a site down with a rule that is
 generate mixed traffic, group logs by sub-rule, add a `rule_action_overrides`
 entry for each sub-rule firing on legitimate requests, *then* flip the mode.
 
-Leaving it honest is the stronger move. "Two rules are still counting because I
-haven't measured yet" is a senior answer. A coverage table claiming enforcement
-you don't have is the fastest way to lose an interviewer's trust.
+Leaving it honest is the stronger move. A coverage table claiming enforcement
+that does not exist falls apart under the first follow-up question.
 
 ---
 
@@ -339,9 +336,8 @@ you don't have is the fastest way to lose an interviewer's trust.
 make check          # fmt, validate, module tests, lint — no AWS needed
 ```
 
-Then bootstrap, then dev, then read `docs/PLAN.md` §13 for the build sequence.
+Then bootstrap, then dev.
 
-**Do not paste anything you cannot explain.** You will be asked about the
-`never_matches` trick, the `aws:SourceArn` condition, why the whitelist rule was
-dangerous, and why two rules are still in COUNT. Those four answers are most of
-the interview.
+The four ideas most worth understanding before changing anything: the
+`never_matches` trick, the `aws:SourceArn` condition, why the whitelist rule
+was dangerous, and why two rules are still in COUNT.

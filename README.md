@@ -43,6 +43,8 @@ Full write-up: [`docs/FINDINGS-FROM-V1.md`](docs/FINDINGS-FROM-V1.md).
 
 ## Architecture
 
+![WAF Ops Platform architecture](docs/diagrams/WAF-IMG.svg)
+
 ```
              ┌──────── prod ── CLOUDFRONT scope, us-east-1 ──────────────────┐
              │ CloudFront ──► Web ACL ──┬► S3 origin (private, OAC): wandor  │
@@ -195,7 +197,7 @@ the budget posture is enforced, not just claimed. Details in
 | `policies/conftest/` | Custom OPA policies encoding this project's own defects |
 | `detections/` | Detection-as-code: query, threshold, rationale, false positives |
 | `wafops/` | Python CLI: attack suite, benign suite, bypass check, evidence bundle |
-| `docs/` | Plan, code walkthrough, threat model, tuning report, runbooks |
+| `docs/` | Code walkthrough, threat model, tuning report, runbooks, cost model, findings from the v1 audit |
 
 Start with [`docs/CODE-WALKTHROUGH.md`](docs/CODE-WALKTHROUGH.md).
 
