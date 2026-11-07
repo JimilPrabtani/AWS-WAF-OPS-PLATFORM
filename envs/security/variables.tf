@@ -20,3 +20,15 @@ variable "monthly_budget_usd" {
   type        = number
   default     = 5
 }
+
+variable "enable_cis_standard" {
+  description = "Subscribe to CIS AWS Foundations on top of FSBP. Off by default (extra findings/noise)."
+  type        = bool
+  default     = false
+}
+
+variable "trail_data_events_s3_arns" {
+  description = "S3 bucket ARNs to record object-level data events for. Empty = management events only (free tier)."
+  type        = list(string)
+  default     = []
+}

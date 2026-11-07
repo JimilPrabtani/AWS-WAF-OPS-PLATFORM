@@ -340,3 +340,78 @@ resource "aws_cloudwatch_dashboard" "waf" {
     ], local.api_widgets)
   })
 }
+
+# ---------------------------------------------------------------------------
+# Central forwarding: WAF + app logs -> security Firehose -> audit archive.
+# Null by default so CI/dev without a security state stay green; prod sets
+# central_log_firehose_arn from envs/security outputs and every request log,
+# Lambda line and API access record survives prod destroy.
+# ---------------------------------------------------------------------------
+
+data "aws_iam_policy_document" "subscription_assume" {
+  count = var.central_log_firehose_arn == null ? 0 : 1
+
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["logs.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "log_subscription" {
+  count = var.central_log_firehose_arn == null ? 0 : 1
+
+  name               = "${var.name}-log-subscription"
+  assume_role_policy = data.aws_iam_policy_document.subscription_assume[0].json
+  tags               = var.tags
+}
+
+data "aws_iam_policy_document" "subscription_firehose" {
+  count = var.central_log_firehose_arn == null ? 0 : 1
+
+  statement {
+    sid       = "PutToFirehose"
+    actions   = ["firehose:PutRecord", "firehose:PutRecordBatch"]
+    resources = [var.central_log_firehose_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "log_subscription" {
+  count = var.central_log_firehose_arn == null ? 0 : 1
+
+  name   = "put-to-firehose"
+  role   = aws_iam_role.log_subscription[0].id
+  policy = data.aws_iam_policy_document.subscription_firehose[0].json
+}
+
+resource "aws_cloudwatch_log_subscription_filter" "waf_central" {
+  count = var.central_log_firehose_arn == null ? 0 : 1
+
+  name            = "${var.name}-waf-to-central"
+  log_group_name  = var.log_group_name
+  filter_pattern  = ""
+  destination_arn = var.central_log_firehose_arn
+  role_arn        = aws_iam_role.log_subscription[0].arn
+}
+
+resource "aws_cloudwatch_log_subscription_filter" "lambda_central" {
+  count = var.central_log_firehose_arn == null || var.api == null ? 0 : 1
+
+  name            = "${var.name}-lambda-to-central"
+  log_group_name  = var.api.lambda_log_group_name
+  filter_pattern  = ""
+  destination_arn = var.central_log_firehose_arn
+  role_arn        = aws_iam_role.log_subscription[0].arn
+}
+
+resource "aws_cloudwatch_log_subscription_filter" "api_access_central" {
+  count = var.central_log_firehose_arn == null || var.api_access_log_group_name == null ? 0 : 1
+
+  name            = "${var.name}-api-access-to-central"
+  log_group_name  = var.api_access_log_group_name
+  filter_pattern  = ""
+  destination_arn = var.central_log_firehose_arn
+  role_arn        = aws_iam_role.log_subscription[0].arn
+}

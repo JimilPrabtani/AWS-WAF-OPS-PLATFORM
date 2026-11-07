@@ -48,3 +48,9 @@ variable "alarm_email" {
   type        = string
   default     = null
 }
+
+variable "central_log_firehose_arn" {
+  description = "Firehose ARN from envs/security outputs. Set to forward WAF + Lambda + API access logs to the persistent audit archive. Null skips forwarding."
+  type        = string
+  default     = null
+}

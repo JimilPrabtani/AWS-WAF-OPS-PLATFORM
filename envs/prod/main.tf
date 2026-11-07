@@ -122,6 +122,9 @@ module "observability" {
     table_name            = data.terraform_remote_state.data[0].outputs.table_name
   }
 
+  api_access_log_group_name = var.content_dir == null ? null : module.api[0].api_access_log_group_name
+  central_log_firehose_arn  = var.central_log_firehose_arn
+
   detections = {
     scanner_sweep = {
       pattern   = "{ $.action = \"BLOCK\" }"

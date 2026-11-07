@@ -16,6 +16,11 @@ output "lambda_log_group_name" {
   value = aws_cloudwatch_log_group.lambda.name
 }
 
+output "api_access_log_group_name" {
+  description = "Access-log group for the HTTP API stage (per-request audit trail)."
+  value       = aws_cloudwatch_log_group.api_access.name
+}
+
 output "api_id" {
   value = aws_apigatewayv2_api.api.id
 }

@@ -77,6 +77,15 @@ resource "aws_cloudwatch_log_group" "lambda" {
   tags              = var.tags
 }
 
+# Dedicated access-log group for the HTTP API stage (see access_log_settings
+# below). Separate from the Lambda execution log group so per-request audit
+# records survive Lambda log noise and have their own retention.
+resource "aws_cloudwatch_log_group" "api_access" {
+  name              = "/aws/apigateway/${var.name}-api-access"
+  retention_in_days = var.api_access_log_retention_days
+  tags              = var.tags
+}
+
 resource "aws_lambda_function" "api" {
   function_name = "${var.name}-api"
   role          = aws_iam_role.lambda.arn
@@ -153,6 +162,22 @@ resource "aws_apigatewayv2_stage" "default" {
   default_route_settings {
     throttling_rate_limit  = 20
     throttling_burst_limit = 40
+  }
+
+  # HTTP audit trail for the AI app: who called which route, when, with what
+  # result. Without this the only per-request record is the Lambda stdout log.
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.api_access.arn
+    format = jsonencode({
+      requestId    = "$context.requestId"
+      ip           = "$context.identity.sourceIp"
+      method       = "$context.httpMethod"
+      route        = "$context.routeKey"
+      status       = "$context.status"
+      error        = "$context.integrationErrorMessage"
+      responseTime = "$context.responseLatency"
+      jwtSub       = "$context.authorizer.claims.sub"
+    })
   }
 
   tags = var.tags

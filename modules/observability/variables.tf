@@ -75,6 +75,18 @@ variable "api" {
   default = null
 }
 
+variable "api_access_log_group_name" {
+  description = "HTTP API access-log group to forward centrally. Null skips its subscription filter."
+  type        = string
+  default     = null
+}
+
+variable "central_log_firehose_arn" {
+  description = "Firehose ARN in envs/security that WAF + app logs stream to so they survive prod destroy. Null = no forwarding (default, CI-safe)."
+  type        = string
+  default     = null
+}
+
 variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)

@@ -57,6 +57,12 @@ variable "log_retention_days" {
   default = 7
 }
 
+variable "api_access_log_retention_days" {
+  description = "Retention for the HTTP API access-log group."
+  type        = number
+  default     = 7
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

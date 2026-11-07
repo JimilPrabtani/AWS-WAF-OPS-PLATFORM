@@ -43,7 +43,7 @@ Full write-up: [`docs/FINDINGS-FROM-V1.md`](docs/FINDINGS-FROM-V1.md).
 
 ## Architecture
 
-![WAF Ops Platform architecture](docs/diagrams/WAF-IMG.svg)
+![WAF Ops Platform architecture](docs/diagrams/Architecture-img.png)
 
 ```
              ┌──────── prod ── CLOUDFRONT scope, us-east-1 ──────────────────┐
