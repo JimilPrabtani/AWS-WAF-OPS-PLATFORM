@@ -27,3 +27,9 @@ variable "alarm_email" {
   type        = string
   default     = null
 }
+
+variable "blocked_ip_cidrs" {
+  description = "IPv4 CIDRs to block across all rules."
+  type        = list(string)
+  default     = []
+}

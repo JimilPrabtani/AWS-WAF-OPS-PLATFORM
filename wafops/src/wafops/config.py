@@ -28,6 +28,7 @@ class EnvConfig:
     origin_bypass_url: str | None
     rule_summary: list[dict]
     web_acl_capacity: int | None
+    region: str = "us-east-1"
 
 
 def repo_root() -> Path:
@@ -39,6 +40,8 @@ def repo_root() -> Path:
 
 
 def load_env(env: str, root: Path | None = None) -> EnvConfig:
+    if env not in {"dev", "prod"}:
+        raise ConfigError("Choose dev or prod.")
     root = root or repo_root()
     chdir = root / "envs" / env
     if not chdir.is_dir():
@@ -74,4 +77,5 @@ def load_env(env: str, root: Path | None = None) -> EnvConfig:
         origin_bypass_url=raw.get("origin_bypass_url"),
         rule_summary=raw.get("rule_summary") or [],
         web_acl_capacity=raw.get("web_acl_capacity"),
+        region=raw.get("region", "us-east-1"),
     )

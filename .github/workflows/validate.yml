@@ -25,12 +25,15 @@ jobs:
       - name: Validate modules and environments
         run: |
           set -e
-          for dir in modules/waf modules/static-site modules/alb-target modules/observability modules/api envs/dev envs/prod envs/data envs/security; do
+          for dir in bootstrap modules/waf modules/static-site modules/alb-target modules/observability modules/api envs/dev envs/prod envs/data envs/security; do
             echo "::group::$dir"
             terraform -chdir="$dir" init -backend=false -input=false
             terraform -chdir="$dir" validate
             echo "::endgroup::"
           done
+
+      - name: Check Lambda syntax
+        run: node --check modules/api/src/handler.mjs
 
       - name: Module contract tests
         run: terraform -chdir=modules/waf test -verbose
@@ -38,9 +41,8 @@ jobs:
       - name: Lint
         run: |
           curl -sL https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+          tflint --init
           tflint --recursive --format compact
-
-
 
   python:
     runs-on: ubuntu-latest

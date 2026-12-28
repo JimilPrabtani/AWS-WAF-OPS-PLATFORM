@@ -1,7 +1,6 @@
 terraform {
   backend "s3" {
-    # Same bucket as the other environments; see bootstrap outputs.
-    bucket = "REPLACE_ME_STATE_BUCKET"
+    # Supply bucket via terraform init -backend-config="bucket=..."
     key    = "envs/security/terraform.tfstate"
     region = "us-east-1"
 

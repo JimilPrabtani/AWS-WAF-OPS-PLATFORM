@@ -1,15 +1,11 @@
 # WAF Ops Platform
 
-A production-shaped AWS WAF deployment defined entirely in Terraform, attachable
-to either a regional ALB or a CloudFront distribution from the same module, with
-rule modes driven by logged evidence rather than assertion, deployed by a
-least-privilege role over GitHub OIDC with no stored credentials, and costing
-about a cent a month at rest.
+Terraform deploys the same AWS WAF module on a regional Application Load
+Balancer and a CloudFront distribution. The project tests whether WAF blocks
+expected requests and whether the private S3 origin rejects direct access.
 
-> **Status:** infrastructure and tooling complete; rule tuning in progress.
-> Two rules are still in COUNT mode on purpose — see [Coverage](#coverage).
-
----
+**Verification status** — Offline checks pass. Live AWS deployment, alert
+delivery and rule tuning still need evidence. See the [project audit](docs/AUDIT.md).
 
 ## Why this exists
 
@@ -31,11 +27,11 @@ Full write-up: [`docs/FINDINGS-FROM-V1.md`](docs/FINDINGS-FROM-V1.md).
 |---|---|---|
 | Origin | Public bucket, no OAC/OAI | Private bucket, OAC, `aws:SourceArn` pinned to the distribution |
 | Trusted IPs | Terminating `Allow` at priority 0 — disabled every later rule | `NotStatement` scope-down inside individual rules |
-| CSRF | Blocked requests missing a header WAF never validated | Origin/Referer validation, with the limits documented |
+| CSRF | Blocked requests missing a header WAF never validated | Origin header validation, with the limits documented |
 | Request logging | None. Detection ran on sampled data | CloudWatch Logs, redacted headers, versioned detections |
-| Alarms | `ActionsEnabled = false`, no topic | Wired to SNS end to end |
+| Alarms | `ActionsEnabled = false`, no topic | SNS topics with optional confirmed email |
 | State | Gitignored local JSON | S3 backend, versioned, native locking |
-| Credentials | `aws configure`, `AdministratorAccess` | Assumed role locally; GitHub OIDC in CI, nothing stored |
+| Credentials | `aws configure`, `AdministratorAccess` | Local assumed role and GitHub OIDC; protect Terraform state |
 | Tests | 3 live suites; transport errors counted as passes | Offline unit tests, module contract tests, plan policies, live E2E |
 | Failure handling | Scripts exited 0 on failure | `terraform` exit codes; CI gates |
 
@@ -43,142 +39,124 @@ Full write-up: [`docs/FINDINGS-FROM-V1.md`](docs/FINDINGS-FROM-V1.md).
 
 ## Architecture
 
-![WAF Ops Platform architecture](docs/diagrams/Architecture-img.png)
+![WAF Ops Platform architecture showing the dev ALB, production CloudFront and private S3 origin, optional Wandor API, and monitoring](docs/diagrams/WAF-OPS-diagram.png)
 
-```
-             ┌──────── prod ── CLOUDFRONT scope, us-east-1 ──────────────────┐
-             │ CloudFront ──► Web ACL ──┬► S3 origin (private, OAC): wandor  │
-Internet ──► │                          └► /api/* ► API GW ► Lambda          │
-             └──────────────────────┬────────────────────┬───────────────────┘
-                                    │                    │
-             ┌──────── dev ── REGIONAL scope ──────────┐ │  ┌─ data (persistent, ~$0/mo) ─┐
-Internet ──► │ ALB ───► Web ACL ──► fixed-response     │ │  │ Cognito · DynamoDB ·        │
-             └──────────────────────┬──────────────────┘ └─►│ Secrets Manager · RUM       │
-                                    ▼                       └─────────────────────────────┘
-                    CloudWatch Logs (aws-waf-logs-*)        ┌─ security (always-on) ──────┐
-                    ├── Logs Insights ← detections/*.yaml   │ CloudTrail · Config ·       │
-                    ├── metric filters → alarms → SNS       │ Security Hub CSPM · Guard-  │
-                    └── dashboard                           │ Duty · Access Analyzer ·    │
-                                                            │ findings→email · Budget     │
-                                                            └─────────────────────────────┘
-```
+[Editable Eraser source](docs/diagrams/waf-ops.eraser) · [Diagram notes](docs/diagrams/README.md)
 
-The protected application is **wandor** (sibling repo/folder): a React SPA served
-from the private S3 origin, with a serverless API (Cognito JWT auth, Gemini →
-OpenRouter failover for AI itineraries, DynamoDB persistence) reachable only
-through CloudFront — the Lambda rejects requests that skipped the WAF by
-checking a CloudFront-injected `x-origin-verify` header. State is split so
-`terraform destroy` on prod never deletes users or their data: `envs/data` and
-`envs/security` stay up (both ~free at rest); `envs/prod` and `envs/dev` remain
-deploy-and-destroy.
+**Dev** uses a regional Web ACL and an ALB fixed response for quick rule
+iterations. **Prod** uses CloudFront and a private S3 REST origin. An OAC
+signs origin requests, and the bucket policy restricts reads to this distribution.
 
-The dev environment's ALB listener answers from a `fixed-response` action — no
-target group, no EC2, no containers. It exists because a CloudFront distribution
-takes 15–20 minutes to deploy and about the same to tear down, so tuning a rule
-against CloudFront costs a 40-minute round trip. The ALB comes up in about 90
-seconds. Rules are developed in dev and promoted to prod.
-
----
+The bundled demo runs independently. Setting `content_dir` to a built Wandor
+frontend also provisions the HTTP API. API Gateway checks Cognito JWTs and
+Lambda checks a CloudFront-injected origin header. Persistent application data
+and account monitoring use separate Terraform roots.
 
 ## Coverage
 
-Modes are stated honestly. A COUNT rule blocks nothing and is not claimed as
-coverage.
+Modes are stated honestly. Three prod rules run in COUNT mode. Their matches are observations, and later rules can still block the request.
 
 | Pri | Rule | dev | prod | Notes |
 |----:|------|-----|------|-------|
-| 10 | BlockedIPs | BLOCK | BLOCK | Populated deliberately; auto-remediation entries carry a TTL |
+| 10 | BlockedIPs | BLOCK | BLOCK | Managed through `blocked_ip_cidrs` (IPv4) |
 | 20 | RateLimit | COUNT | **BLOCK** | prod: 300 req / 5 min, scoped to `/api/`, `/login`, `/search` |
 | 30 | AWSCommonRuleSet | COUNT | COUNT | *Not yet promoted — awaiting tuning data* |
-| 40 | AWSKnownBadInputs | BLOCK | **BLOCK** | Log4Shell, SSRF, traversal. Best value per WCU |
+| 40 | AWSKnownBadInputs | BLOCK | **BLOCK** | Known bad inputs including Log4j signatures |
 | 50 | AWSAnonymousIpList | COUNT | COUNT | Permanently counted — blocking every VPN user is a real cost |
 | 60 | GeoRestriction | COUNT | **BLOCK** | Noise reduction, *not* a security boundary. Any VPN defeats it |
 | 70 | OriginValidation | COUNT | **BLOCK** | Replaces the prototype's CSRF rule |
 | 80 | SuspiciousUserAgents | COUNT | COUNT | Permanently counted — one `curl -A` flag defeats it |
 
-### What this does not do
-
-- Not DDoS protection. That is Shield Advanced.
-- Not bot management. That is Bot Control, and it bills per request.
-- Not CSRF protection. WAF has no session state; real CSRF defence is SameSite
-  cookies plus server-side token validation.
-- Has never seen production traffic. All measurements come from synthetic
-  traffic generated by `wafops`.
-
----
+The [threat model](docs/THREAT-MODEL.md) covers the limits of origin checks,
+rate limiting and managed signatures. The [tuning report](docs/RULE-TUNING-REPORT.md)
+documents how to collect a baseline before promoting rules.
 
 ## Quick start
 
+Use Terraform 1.11+, Python 3.11+, Node.js and AWS CLI. These Bash commands
+run from the repository root. Dev requires a default VPC with public
+subnets in two availability zones. Review the [cost model](docs/COST-MODEL.md).
+
+### Offline checks
+
 ```bash
-# 1. One-time bootstrap: state bucket, OIDC provider, roles
-cd bootstrap
-cp terraform.tfvars.example terraform.tfvars   # fill in
-terraform init && terraform apply
-terraform output aws_config_snippet            # paste into ~/.aws/config
+python -m pip install -e "./wafops[dev]"
+python -m pytest wafops/tests
+python -m ruff check wafops
+node --check modules/api/src/handler.mjs
+terraform fmt -check -recursive
+terraform -chdir=modules/waf init -backend=false
+terraform -chdir=modules/waf test
+```
 
-# 2. Point the environments at the state bucket
-#    (edit envs/*/backend.tf — backend blocks cannot take variables)
+### Bootstrap and deploy the dev lab
 
-# 3. Bring dev up
+Follow the [bootstrap guide](bootstrap/README.md) once to create the state
+bucket and roles. Protect the local bootstrap state. Use the same bucket for
+all roots. For existing deployments, check the bucket and key before
+reconfiguring the backend.
+
+```bash
 export AWS_PROFILE=wafops-deploy
-cd ../envs/dev
-cp terraform.tfvars.example terraform.tfvars   # add your public IP
-terraform init && terraform apply
-
-# 4. Test it
-pip install -e ../../wafops
-wafops attack run   --env dev
-wafops falsepos run --env dev
-
-# 5. Tear it down. Every time.
-terraform destroy
+export AWS_STATE_BUCKET="$(terraform -chdir=bootstrap output -raw state_bucket)"
+export TF_VAR_state_bucket="$AWS_STATE_BUCKET"
+terraform -chdir=envs/dev init -backend-config="bucket=$AWS_STATE_BUCKET"
+terraform -chdir=envs/dev plan
+terraform -chdir=envs/dev apply
+wafops report generate --env dev --out reports/dev.json
+terraform -chdir=envs/dev destroy
 ```
 
-### Deploying the application (prod)
+Allow time for WAF propagation before running the report. The report exits
+nonzero on failed cases and writes the results for inspection. Managed-rule
+403 responses require a correlated WAF log entry. Run teardown even after a
+failed report. Use the [runbooks](docs/RUNBOOKS.md) to investigate alerts.
+
+### CloudFront demo
 
 ```bash
-# One-time, in order:
-terraform -chdir=envs/security init && terraform -chdir=envs/security apply  # account baseline, stays up
-terraform -chdir=envs/data init && terraform -chdir=envs/data apply          # users/data/keys, stays up
-aws secretsmanager put-secret-value --secret-id wandor/ai-keys \
-  --secret-string '{"gemini":"...","openrouter":"..."}'                      # never in Terraform state
-
-# Every prod cycle:
-cd ../wandor && cp .env.example .env      # fill VITE_* from `terraform -chdir=envs/data output`
-npm ci && npm run build                   # dist/ is what prod uploads
-cd ../waf-ops-platform/envs/prod
-cp terraform.tfvars.example terraform.tfvars
-terraform init && terraform apply         # ~15-20 min (CloudFront)
-terraform output callback_url_for_data_env   # add to envs/data tfvars, re-apply data (seconds)
-# ...and add the new CloudFront domain to the Google OAuth client's authorized origins.
-
-wafops attack run --env prod && wafops falsepos run --env prod && wafops verify bypass --env prod
-terraform destroy                          # prod only; data and security stay
+terraform -chdir=envs/prod init -backend-config="bucket=$AWS_STATE_BUCKET"
+terraform -chdir=envs/prod plan
+terraform -chdir=envs/prod apply
+wafops report generate --env prod --out reports/prod.json
+wafops verify bypass --env prod
+terraform -chdir=envs/prod destroy
 ```
 
-With `make`: `make ENV=dev apply attack falsepos destroy`.
-Everything that runs without AWS credentials: `make check`.
+The origin check requires HTTP 200 for `index.html` via CloudFront and 403
+for the same object via S3. Set `alarm_email` and confirm the SNS subscription
+to test alert delivery. Narrow `allowed_origins` to the deployed hostname.
 
----
+### Optional Wandor application and account monitoring
+
+The frontend lives in a separate sibling checkout. Apply `envs/data` first,
+using the same backend initialization as dev. Use its outputs to configure
+the frontend and build `../wandor/dist`. Populate the AI keys in Secrets
+Manager outside Terraform. Set `content_dir = "../../../wandor/dist"` in
+`envs/prod/terraform.tfvars` before planning prod. Update Cognito callback
+and logout URLs in the data root after each new distribution and reapply data.
+For Google sign-in, update the OAuth client as well.
+
+The optional `envs/security` root enables account-wide monitoring and a budget.
+Set an alert email and confirm the subscription. For persistent log delivery,
+pass its `central_log_firehose_arn` output to prod. Both persistent roots
+survive dev and prod teardown.
+
+### GitHub Actions
+
+Configure `AWS_STATE_BUCKET`, `AWS_PLAN_ROLE`, `AWS_APPLY_ROLE` and the
+protected GitHub environments as described in the [bootstrap guide](bootstrap/README.md).
+AWS jobs skip when their required repository variables are absent.
+Pull requests run offline checks. Main runs AWS plans for the bundled demo.
+Manual apply and weekly dev E2E use environment approval settings. E2E checks
+for occupied dev state before deploying. Daily inventory checks look for
+remaining ACLs, load balancers and distributions.
 
 ## Cost
 
-Verified against AWS pricing (us-east-1). Web ACL and rule charges are prorated
-hourly, which is what makes deploy-and-destroy viable.
-
-| | Rate |
-|---|---|
-| dev while running | **~$0.042 / hour** (ALB $0.0225 + ACL $0.0068 + 8 rules $0.0110) |
-| prod while running | **~$0.019 / hour** (CloudFront within free tier; Lambda/API GW/DynamoDB in free tiers at this traffic) |
-| At rest, destroyed | **~$0.41 / month** (state bucket + the AI-keys secret; Cognito/DynamoDB/RUM idle at $0) |
-| Security baseline (always-on, accepted) | **~$0 for 30 days**, then a few $/month (Config + Security Hub + GuardDuty) |
-| Full validation cycle | **under $1** (plus AI provider usage) |
-
-`.github/workflows/drift.yml` runs daily and fails if anything is still up —
-the budget posture is enforced, not just claimed. Details in
-[`docs/COST-MODEL.md`](docs/COST-MODEL.md).
-
----
+WAF and ALB charges depend on runtime and traffic. The persistent data and
+security roots can continue to incur charges after cleanup. See the
+[cost model](docs/COST-MODEL.md) for estimates and exclusions.
 
 ## Repository map
 

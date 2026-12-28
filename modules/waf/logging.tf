@@ -6,10 +6,8 @@
 # short trailing window, not a log -- which makes every count derived from it
 # unreliable. This is the fix, and everything in detections/ depends on it.
 #
-# CloudWatch Logs rather than Kinesis Firehose -> S3 -> Athena. Firehose is the
-# right architecture at scale but it bills continuously, which does not fit a
-# deploy-and-destroy posture. Logs Insights covers the query workload here for
-# cents. See docs/COST-MODEL.md.
+# CloudWatch Logs supports immediate investigation. Prod can also forward
+# logs to the persistent Firehose stream when configured.
 # ---------------------------------------------------------------------------
 
 data "aws_caller_identity" "current" {}

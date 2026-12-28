@@ -33,9 +33,7 @@ variable "content_dir" {
 
 variable "spa_fallback" {
   description = <<-EOT
-    Map CloudFront 403/404 responses to /index.html with a 200. Required for
-    single-page apps with client-side routing: the OAC'd REST origin returns
-    403 for keys that do not exist, so deep links break without this.
+    Rewrite SPA deep links to /index.html on the static behavior only.
   EOT
   type        = bool
   default     = false

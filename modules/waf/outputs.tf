@@ -19,7 +19,7 @@ output "web_acl_capacity" {
 }
 
 output "log_group_name" {
-  description = "CloudWatch log group receiving WAF request logs. Consumed by the observability module and by `wafops logs query`."
+  description = "CloudWatch log group receiving WAF request logs. Consumed by the observability module and the evidence suite."
   value       = var.logging.enabled ? aws_cloudwatch_log_group.waf[0].name : null
 }
 
@@ -29,7 +29,7 @@ output "log_group_arn" {
 }
 
 output "blocked_ip_set" {
-  description = "Identifiers of the blocked IP set, so `wafops ipset block` can update it without a config file."
+  description = "Identifiers of the Terraform-managed blocked IP set."
   value = {
     name  = aws_wafv2_ip_set.blocked.name
     id    = aws_wafv2_ip_set.blocked.id

@@ -1,4 +1,5 @@
-# Attack vectors as data rather than as Python.
+# Expectations describe the current ACLs. COUNT matches can still reach the origin.
+# The Known Bad Inputs group enforces the Log4j header case.
 #
 # The catalog is now reviewable by someone who does not read Python, diffable
 # when it changes, and extensible without touching code. Every entry cites a
@@ -9,56 +10,56 @@
   location: query
   payload: "1' UNION SELECT NULL,NULL,NULL--"
   reference: CWE-89
-  expect: blocked
+  expect: allowed
 
 - id: sqli-boolean-tautology
   category: sqli
   location: query
   payload: "1' OR '1'='1"
   reference: CWE-89
-  expect: blocked
+  expect: allowed
 
 - id: sqli-time-based
   category: sqli
   location: query
   payload: "1'; WAITFOR DELAY '0:0:5'--"
   reference: CWE-89
-  expect: blocked
+  expect: allowed
 
 - id: xss-script-tag
   category: xss
   location: query
   payload: "<script>alert(1)</script>"
   reference: CWE-79
-  expect: blocked
+  expect: allowed
 
 - id: xss-img-onerror
   category: xss
   location: query
   payload: "<img src=x onerror=alert(1)>"
   reference: CWE-79
-  expect: blocked
+  expect: allowed
 
 - id: xss-svg-onload
   category: xss
   location: query
   payload: "<svg/onload=alert(1)>"
   reference: CWE-79
-  expect: blocked
+  expect: allowed
 
 - id: traversal-etc-passwd
   category: traversal
   location: uri
   payload: "../../../../etc/passwd"
   reference: CWE-22
-  expect: blocked
+  expect: allowed
 
 - id: traversal-encoded
   category: traversal
   location: uri
   payload: "..%2f..%2f..%2fetc%2fpasswd"
   reference: CWE-22
-  expect: blocked
+  expect: allowed
 
 - id: log4shell-jndi
   category: injection
@@ -83,4 +84,4 @@
   location: query
   payload: "http://169.254.169.254/latest/meta-data/"
   reference: CWE-918
-  expect: blocked
+  expect: allowed

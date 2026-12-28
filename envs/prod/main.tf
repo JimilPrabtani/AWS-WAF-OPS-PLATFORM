@@ -13,6 +13,7 @@ module "waf" {
   scope = "CLOUDFRONT" # requires the us-east-1 provider above
   rules = local.rules
 
+  blocked_ip_cidrs = var.blocked_ip_cidrs
   trusted_ip_cidrs = var.trusted_ip_cidrs
   allowed_origins  = var.allowed_origins
 
@@ -54,7 +55,7 @@ data "terraform_remote_state" "data" {
 
   backend = "s3"
   config = {
-    bucket = "REPLACE_ME_STATE_BUCKET" # same bucket as backend.tf
+    bucket = var.state_bucket
     key    = "envs/data/terraform.tfstate"
     region = "us-east-1"
   }
@@ -105,11 +106,10 @@ module "observability" {
 
   name           = var.name
   web_acl_name   = module.waf.web_acl_name
+  counted_rules  = [for rule in local.rules : rule.name if rule.mode == "COUNT"]
   log_group_name = module.waf.log_group_name
 
-  # CLOUDFRONT-scoped ACLs publish "CloudFront" in the Region dimension rather
-  # than a region name. Getting this wrong produces a dashboard of empty graphs
-  # while the WAF is visibly counting requests.
+  # CloudFront metrics omit the Region dimension.
   metric_region_dimension = "CloudFront"
 
   alarm_email                = var.alarm_email

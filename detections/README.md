@@ -1,6 +1,8 @@
 # Detection as code
 
-Each YAML file here is one detection with its reasoning attached. The file is
+Each YAML file here is a manual investigation query. Terraform configures a separate aggregate BLOCK alarm at 50 events per five minutes. It does not calculate distinct paths per IP or evaluate the credential-stuffing query automatically.
+
+Each query includes its reasoning. The file is
 the source of truth: the Logs Insights query, the threshold, why that threshold
 and not another, what produces false positives, and what to do when it fires.
 

@@ -33,12 +33,8 @@ locals {
   oidc_provider_arn = aws_iam_openid_connect_provider.github.arn
   oidc_audience     = "sts.amazonaws.com"
 
-  # Subjects the PLAN role accepts. Pull requests are included on purpose: a
-  # contributor should be able to see a plan. They cannot reach the apply role.
-  plan_subjects = [
-    "repo:${var.github_repository}:pull_request",
-    "repo:${var.github_repository}:ref:refs/heads/main",
-  ]
+  # Only reviewed main-branch code can read deployment state.
+  plan_subjects = ["repo:${var.github_repository}:ref:refs/heads/main"]
 
   # Subjects the APPLY role accepts. `environment:` subjects are only issued
   # after GitHub's environment protection rules are satisfied -- which is where
@@ -84,16 +80,36 @@ resource "aws_iam_role" "plan" {
   max_session_duration = 3600
 }
 
-# A plan reads the world, so ReadOnlyAccess is genuinely the right scope here --
-# it grants no mutation. Scoping it further buys nothing and breaks constantly
-# as the module grows.
+# The plan role needs read access to the AWS resources it refreshes.
 resource "aws_iam_role_policy_attachment" "plan_readonly" {
   role       = aws_iam_role.plan.name
   policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 }
 
-# A plan must still write the .tflock object, so state access is read/write on
-# the lock and read on the state itself.
+# Only the default dev/prod workspace lock objects need mutation during a plan.
+data "aws_iam_policy_document" "plan_state" {
+  statement {
+    actions = ["s3:PutObject", "s3:DeleteObject"]
+    resources = [
+      for env in ["dev", "prod"] : "${aws_s3_bucket.state.arn}/envs/${env}/terraform.tfstate.tflock"
+    ]
+  }
+
+  statement {
+    effect  = "Deny"
+    actions = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = [
+      for env in ["data", "security"] : "${aws_s3_bucket.state.arn}/envs/${env}/*"
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "plan_state" {
+  name   = "WAFOpsPlanLocks"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.plan_state.json
+}
+
 data "aws_iam_policy_document" "state_access" {
   statement {
     effect    = "Allow"
@@ -102,13 +118,17 @@ data "aws_iam_policy_document" "state_access" {
   }
 
   statement {
-    effect = "Allow"
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject",
+    actions = ["s3:GetObject", "s3:PutObject"]
+    resources = [
+      for env in ["dev", "prod", "data", "security"] : "${aws_s3_bucket.state.arn}/envs/${env}/terraform.tfstate"
     ]
-    resources = ["${aws_s3_bucket.state.arn}/*"]
+  }
+
+  statement {
+    actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = [
+      for env in ["dev", "prod", "data", "security"] : "${aws_s3_bucket.state.arn}/envs/${env}/terraform.tfstate.tflock"
+    ]
   }
 }
 
@@ -116,11 +136,6 @@ resource "aws_iam_policy" "state_access" {
   name        = "WAFOpsStateAccess"
   description = "Terraform state bucket access, including the native S3 lock object"
   policy      = data.aws_iam_policy_document.state_access.json
-}
-
-resource "aws_iam_role_policy_attachment" "plan_state" {
-  role       = aws_iam_role.plan.name
-  policy_arn = aws_iam_policy.state_access.arn
 }
 
 # ---------------------------------------------------------------------------

@@ -62,3 +62,11 @@ def test_timeout_is_an_error_not_a_block():
     result = probe(Slow(), "GET", "https://example.invalid/")
     assert result.verdict is Verdict.ERROR
     assert "not be deployed" in result.detail
+
+
+def test_server_error_is_not_a_success():
+    assert classify(FakeResponse(503, "unavailable")).verdict is Verdict.ERROR
+
+
+def test_html_containing_a_marker_is_not_a_waf_response():
+    assert classify(FakeResponse(403, '<p>{"error":"blocked"}</p>')).verdict is Verdict.ALLOWED

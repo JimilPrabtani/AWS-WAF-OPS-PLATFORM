@@ -3,8 +3,7 @@
 #
 # Three sets, and the third one is the interesting one.
 #
-#   blocked       - addresses to reject outright. Auto-remediation writes here
-#                   at runtime, so Terraform must not fight it (see lifecycle).
+#   blocked       - addresses to reject outright. Managed by Terraform.
 #   trusted       - addresses that specific rules may exempt. NEVER a global
 #                   allow: see the mode validation in variables.tf.
 #   never_matches - deliberately empty, and stays empty.
@@ -30,18 +29,13 @@ locals {
 
 resource "aws_wafv2_ip_set" "blocked" {
   name               = "${var.name}-blocked"
-  description        = "Denied addresses. Entries may be added at runtime by auto-remediation."
+  description        = "Denied addresses managed by Terraform."
   scope              = var.scope
   ip_address_version = local.ip_version
   addresses          = var.blocked_ip_cidrs
   tags               = var.tags
 
-  lifecycle {
-    # Auto-remediation adds addresses to this set outside of Terraform. Without
-    # this, the next `apply` would silently unblock everything that was blocked
-    # since the last one.
-    ignore_changes = [addresses]
-  }
+
 }
 
 resource "aws_wafv2_ip_set" "trusted" {

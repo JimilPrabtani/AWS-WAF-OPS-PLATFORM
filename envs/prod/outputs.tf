@@ -63,3 +63,7 @@ output "sns_topic_arn" {
 output "dashboard_name" {
   value = module.observability.dashboard_name
 }
+
+output "region" {
+  value = var.region
+}

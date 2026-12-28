@@ -127,7 +127,7 @@ data "aws_iam_policy_document" "app_deploy" {
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
-      values   = ["lambda.amazonaws.com", "cognito-identity.amazonaws.com"]
+      values   = ["lambda.amazonaws.com", "cognito-identity.amazonaws.com", "logs.amazonaws.com", "cloudtrail.amazonaws.com", "firehose.amazonaws.com"]
     }
   }
 
@@ -143,6 +143,7 @@ data "aws_iam_policy_document" "app_deploy" {
       "access-analyzer:*",
       "guardduty:*",
       "events:*",
+      "firehose:*",
       "budgets:*",
     ]
     resources = ["*"]

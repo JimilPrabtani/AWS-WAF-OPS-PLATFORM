@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Environment to apply
+        description: Environment to apply (prod serves the bundled demo)
         required: true
         type: choice
         options: [dev, prod]
@@ -21,7 +21,14 @@ permissions:
 
 jobs:
   apply:
+    if: github.ref == 'refs/heads/main' && vars.AWS_APPLY_ROLE != '' && vars.AWS_STATE_BUCKET != ''
     runs-on: ubuntu-latest
+    concurrency:
+      group: wafops-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      STATE_BUCKET: ${{ vars.AWS_STATE_BUCKET }}
+      TF_VAR_state_bucket: ${{ vars.AWS_STATE_BUCKET }}
     environment: ${{ inputs.environment }} # <- the approval gate
 
     steps:
@@ -38,7 +45,17 @@ jobs:
         with:
           terraform_version: "1.11.4"
 
-      - name: Apply
+      - name: Plan, check policies and apply the saved plan
         run: |
-          terraform -chdir=envs/${{ inputs.environment }} init -input=false
-          terraform -chdir=envs/${{ inputs.environment }} apply -auto-approve
+          test -n "$STATE_BUCKET"
+          terraform -chdir=envs/${{ inputs.environment }} init -input=false -backend-config="bucket=$STATE_BUCKET"
+          root="envs/${{ inputs.environment }}"
+          terraform -chdir="$root" plan -input=false -out=tfplan > plan.txt
+          terraform -chdir="$root" show -json tfplan > tfplan.json
+          curl -fsSL -o conftest.tar.gz https://github.com/open-policy-agent/conftest/releases/download/v0.56.0/conftest_0.56.0_Linux_x86_64.tar.gz
+          tar xzf conftest.tar.gz conftest
+          ./conftest test --policy policies/conftest tfplan.json
+          if [ "$root" = "envs/prod" ]; then
+            jq -e 'all(.resource_changes[]; (.address | startswith("module.api[")) | not)' tfplan.json >/dev/null
+          fi
+          terraform -chdir="$root" apply -input=false tfplan

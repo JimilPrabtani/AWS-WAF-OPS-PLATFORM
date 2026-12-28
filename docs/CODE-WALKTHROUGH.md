@@ -36,7 +36,7 @@ The centrepiece. Three roles:
 
 | Role | Trusted subject | Can do |
 |---|---|---|
-| `WAFOpsPlanRole` | `repo:you/repo:pull_request`, `:ref:refs/heads/main` | Read everything, write the state lock |
+| `WAFOpsPlanRole` | `repo:you/repo:ref:refs/heads/main` | Read AWS resources, write dev/prod locks |
 | `WAFOpsApplyRole` | `repo:you/repo:environment:dev`, `:environment:prod` | Write, via the deploy policy |
 | `WAFOpsDeployRole` | Your IAM user, MFA required | Same as apply, for local work |
 
@@ -49,7 +49,7 @@ config, and CI config is the thing a malicious PR can edit.
 
 **Why OIDC beats a stored key:** the credential
 is short-lived, scoped to one repository and one ref, and does not exist at rest.
-There is no secret to leak from GitHub, a laptop, a screenshot, or a log.
+OIDC removes static AWS keys from CI. Terraform state still contains sensitive values.
 Revocation is deleting a role rather than rotating a key everywhere it was used.
 
 ### `deploy-policy.tf`
@@ -105,6 +105,31 @@ The others reject duplicate priorities and names (the API rejects them, but late
 and with a worse message), reject `origin_check` rules with no allowed origins,
 and reject `OrStatement`s with fewer than two children — because WAFv2 rejects
 those at apply time, which is an expensive place to find out.
+
+### `ip-sets.tf` — the `never_matches` trick
+
+Three IP sets. The third, `never_matches`, is permanently empty and exists purely
+so the module has **one code path instead of two**.
+
+Every exemptible rule is written as:
+
+```hcl
+and_statement {
+  statement { <the actual check> }
+  statement { not_statement { ip_set_reference_statement { <exempt set> } } }
+}
+```
+
+When a rule opts into exemption, `<exempt set>` is `trusted`. When it does not,
+it is `never_matches` — an empty set matches nothing, so `NOT(nothing)` is always
+true and the `AND` collapses to just the real check. Without this, every rule's
+statement would have to be written out twice, once wrapped and once bare.
+
+Cost: about 1 WCU per rule, out of a 1500 WCU default budget — cheap for the
+readability it buys.
+
+Terraform owns the blocked IPv4 set. Set `blocked_ip_cidrs` in the target
+environment and review the plan before changing membership.
 
 ### `ip-sets.tf` — the `never_matches` trick
 
@@ -263,7 +288,7 @@ The replacement is a three-state verdict:
 
 | Verdict | Meaning |
 |---|---|
-| `BLOCKED_BY_WAF` | 403/429 **and** the response carries the WAF's custom JSON body |
+| `BLOCKED_BY_WAF` | WAF JSON response or a matching BLOCK log for a bare 403 |
 | `ALLOWED` | Reached the origin |
 | `ERROR` | Transport failure. **Never** a pass, whatever the case expected |
 

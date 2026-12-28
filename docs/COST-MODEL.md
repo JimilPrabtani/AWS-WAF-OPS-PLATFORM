@@ -1,7 +1,7 @@
 # Cost model
 
-Verified against AWS pricing pages for us-east-1. Prices change; re-check
-before relying on these figures.
+Illustrative us-east-1 rates for the lab. Check current pricing and your account
+usage before deployment.
 
 ## Rates
 
@@ -33,7 +33,7 @@ Web ACL   $5 / 730 hr      $0.00685 / hr
 ```
 
 An eight-hour working session: **about $0.33**.
-A full test run is roughly 500 requests → $0.0003. Not material.
+These estimates exclude public IPv4 charges, additional log ingestion, alarms, dashboard usage and account-wide services.
 
 **prod, while running**
 
@@ -49,16 +49,17 @@ S3                       ~ $0
 Plus roughly 40 minutes of unavoidable CloudFront deploy and teardown time per
 cycle. A three-hour validation window: **about $0.06**.
 
-**At rest, everything destroyed:** the state bucket and its versions, roughly
-**$0.01 / month**.
+**After teardown** the S3 state bucket retains versions. The data root
+keeps a Secrets Manager secret, Cognito, RUM and DynamoDB. The security root
+keeps CloudTrail, Config, Security Hub, GuardDuty, Firehose and S3 storage.
+Check the [AWS pricing calculator](https://calculator.aws/) for the selected
+services and [public IPv4 charges](https://aws.amazon.com/vpc/pricing/).
+The budget sends notifications when configured.
 
-**A complete end-to-end validation cycle: under $1.**
+## Inventory checks
 
-## Enforcement, not aspiration
-
-`.github/workflows/drift.yml` runs daily, enumerates WAF Web ACLs, load balancers
-and CloudFront distributions belonging to this project, and **fails** if any
-exist. The budget posture is a checked control rather than a claim.
+The daily workflow checks project-named Web ACLs, ALBs and distributions.
+Review the remaining roots and billing separately.
 
 ## WAF capacity units
 
@@ -71,13 +72,7 @@ you can run, not money. Two notes on this configuration:
 - Managed rule groups have fixed published capacities; `AWSManagedRulesCommonRuleSet`
   is the largest item here by a wide margin.
 
-## What was deliberately not built, and why
+## Optional services
 
-| Considered | Cost | Decision |
-|---|---|---|
-| Firehose → S3 → Athena log pipeline | Always-on Firehose + storage | Rejected. CloudWatch Logs Insights covers the query workload here for cents |
-| GuardDuty | Bills continuously | Rejected for a deploy-and-destroy project |
-| Security Hub | Needs time to populate | Rejected — nothing to show in a 3-hour window |
-| AWS Bot Control | $10 / Web ACL / month + per request | Rejected. Discussed in the threat model as the paid upgrade path |
-| Shield Advanced | $3,000 / month | Rejected, obviously. Named so the DDoS gap is explicit |
-| Route 53 + ACM custom domain | ~$0.50 / month hosted zone | Open decision. It is what would make HSTS and TLS 1.2 enforcement real |
+The security root includes Firehose, GuardDuty and Security Hub. The demo
+can run without this root. The project uses the default CloudFront domain.

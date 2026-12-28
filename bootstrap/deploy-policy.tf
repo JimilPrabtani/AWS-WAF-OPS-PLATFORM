@@ -58,7 +58,15 @@ data "aws_iam_policy_document" "deploy" {
       "cloudfront:ListResponseHeadersPolicies",
       "cloudfront:ListCachePolicies",
       "cloudfront:GetCachePolicy",
+      "cloudfront:ListOriginRequestPolicies",
+      "cloudfront:GetOriginRequestPolicy",
       "cloudfront:CreateInvalidation",
+      "cloudfront:CreateFunction",
+      "cloudfront:DescribeFunction",
+      "cloudfront:GetFunction",
+      "cloudfront:UpdateFunction",
+      "cloudfront:PublishFunction",
+      "cloudfront:DeleteFunction",
     ]
     resources = ["*"]
   }
@@ -85,6 +93,14 @@ data "aws_iam_policy_document" "deploy" {
       "arn:aws:s3:::wafops-*",
       "arn:aws:s3:::wafops-*/*",
     ]
+  }
+
+  # The project bucket prefix can also match the state bucket.
+  statement {
+    sid       = "ProtectStateVersions"
+    effect    = "Deny"
+    actions   = ["s3:DeleteObjectVersion", "s3:DeleteBucket", "s3:PutBucketPolicy", "s3:PutBucketVersioning", "s3:PutBucketPublicAccessBlock"]
+    resources = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
   }
 
   # ELB has no resource-level permission for CreateLoadBalancer either.
@@ -121,6 +137,9 @@ data "aws_iam_policy_document" "deploy" {
     effect = "Allow"
     actions = [
       "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:DescribeLogStreams",
+      "logs:DeleteLogStream",
       "logs:DeleteLogGroup",
       "logs:DescribeLogGroups",
       "logs:PutRetentionPolicy",
@@ -131,6 +150,9 @@ data "aws_iam_policy_document" "deploy" {
       "logs:PutResourcePolicy",
       "logs:DeleteResourcePolicy",
       "logs:DescribeResourcePolicies",
+      "logs:PutSubscriptionFilter",
+      "logs:DescribeSubscriptionFilters",
+      "logs:DeleteSubscriptionFilter",
       "logs:PutMetricFilter",
       "logs:DeleteMetricFilter",
       "logs:DescribeMetricFilters",
@@ -154,6 +176,8 @@ data "aws_iam_policy_document" "deploy" {
       "sns:GetTopicAttributes",
       "sns:SetTopicAttributes",
       "sns:Subscribe",
+      "sns:GetSubscriptionAttributes",
+      "sns:SetSubscriptionAttributes",
       "sns:Unsubscribe",
       "sns:ListSubscriptionsByTopic",
       "sns:TagResource",

@@ -1,11 +1,3 @@
-# The gate that makes this project more than a set of templates.
-#
-# Deploy an ephemeral dev environment, attack it, verify that legitimate traffic
-# still gets through, tear it down. A WAF change that breaks real traffic fails
-# the build.
-#
-# The destroy step uses if:always() so a failed test can never leave billable
-# resources running.
 name: e2e
 
 on:
@@ -19,9 +11,16 @@ permissions:
 
 jobs:
   e2e:
+    if: github.ref == 'refs/heads/main' && vars.AWS_APPLY_ROLE != '' && vars.AWS_STATE_BUCKET != ''
     runs-on: ubuntu-latest
+    concurrency:
+      group: wafops-dev
+      cancel-in-progress: false
+    env:
+      STATE_BUCKET: ${{ vars.AWS_STATE_BUCKET }}
+      TF_VAR_state_bucket: ${{ vars.AWS_STATE_BUCKET }}
     environment: dev
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
@@ -42,34 +41,40 @@ jobs:
 
       - run: pip install -e ./wafops
 
-      - name: Deploy dev
+      - name: Check for an existing dev deployment
+        id: preflight
         run: |
-          terraform -chdir=envs/dev init -input=false
-          terraform -chdir=envs/dev apply -auto-approve
+          test -n "$STATE_BUCKET"
+          terraform -chdir=envs/dev init -input=false -backend-config="bucket=$STATE_BUCKET"
+          count=$(aws s3api list-objects-v2 --bucket "$STATE_BUCKET" --prefix envs/dev/terraform.tfstate --query KeyCount --output text)
+          if [ "$count" = "0" ]; then exit 0; fi
+          existing=$(terraform -chdir=envs/dev state list)
+          if [ -n "$existing" ]; then
+            echo "::error::Dev state is occupied. Use a separate test deployment."
+            exit 1
+          fi
+
+      - name: Deploy dev
+        id: deploy
+        timeout-minutes: 15
+        run: terraform -chdir=envs/dev apply -input=false -auto-approve
 
       # The ALB is reachable in well under a minute, but WAF rule propagation
       # is eventually consistent and needs a moment to settle.
       - name: Wait for the WAF to take effect
         run: sleep 60
 
-      - name: Attack suite
-        run: wafops attack run --env dev --report reports/attack.json
-
-      - name: Legitimate traffic suite
-        # The one that actually matters. Blocking attacks is easy; not blocking
-        # customers is the hard part.
-        run: wafops falsepos run --env dev --report reports/falsepos.json
-
-      - name: Evidence bundle
-        if: always()
+      - name: Run suites and write evidence
+        timeout-minutes: 10
         run: wafops report generate --env dev --out reports/evidence.json
+
+      - name: Destroy
+        if: always() && steps.deploy.outcome != 'skipped'
+        run: terraform -chdir=envs/dev destroy -input=false -auto-approve
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: e2e-reports
           path: reports/
-
-      - name: Destroy
-        if: always()
-        run: terraform -chdir=envs/dev destroy -auto-approve
+          retention-days: 7

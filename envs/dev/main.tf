@@ -12,6 +12,7 @@ module "waf" {
   scope = "REGIONAL"
   rules = local.rules
 
+  blocked_ip_cidrs = var.blocked_ip_cidrs
   trusted_ip_cidrs = var.trusted_ip_cidrs
   allowed_origins  = var.allowed_origins
 
@@ -39,6 +40,7 @@ module "observability" {
 
   name           = var.name
   web_acl_name   = module.waf.web_acl_name
+  counted_rules  = [for rule in local.rules : rule.name if rule.mode == "COUNT"]
   log_group_name = module.waf.log_group_name
 
   # REGIONAL ACLs publish the region name in the Region dimension.

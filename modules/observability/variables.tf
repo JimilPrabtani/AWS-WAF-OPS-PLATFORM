@@ -18,7 +18,7 @@ variable "metric_region_dimension" {
     Value of the `Region` dimension on AWS/WAFV2 metrics.
 
     REGIONAL-scoped ACLs publish the region name (e.g. "us-east-1").
-    CLOUDFRONT-scoped ACLs publish "CloudFront".
+    Use "CloudFront" to omit the Region dimension and query us-east-1.
 
     Worth confirming in the console on your first deploy -- if the dashboard
     renders empty graphs while the WAF is clearly counting requests, this
@@ -47,7 +47,7 @@ variable "blocked_requests_threshold" {
 
 variable "detections" {
   description = <<-EOT
-    Metric filters generated from detections/*.yaml. Each entry turns matching
+    Metric filters supplied by the environment. Each entry turns matching
     log records into a CloudWatch metric so a detection can raise an alarm
     rather than only being queryable after the fact.
   EOT
@@ -91,4 +91,10 @@ variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)
   default     = {}
+}
+
+variable "counted_rules" {
+  description = "Rule metric names to display in the CountedRequests widget."
+  type        = list(string)
+  default     = ["ALL"]
 }

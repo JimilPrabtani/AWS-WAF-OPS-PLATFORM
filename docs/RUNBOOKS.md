@@ -59,12 +59,11 @@ address will hit real users.
 
 **Contain (single source only)**
 
-```bash
-wafops ipset block 198.51.100.7 --ttl 24h --reason "scanner-sweep: 400 distinct paths in 5m"
-```
-
-The TTL matters. An indefinite block on a shared or CGNAT address is a permanent
-outage for people who did nothing.
+Review ownership and impact. Add the confirmed IPv4 CIDR to
+`blocked_ip_cidrs` in the target root, preserving any existing entries.
+Record the reason and expiry in the incident ticket, review the plan and
+apply it. Schedule removal and verify the next plan removes only that entry.
+The platform has no automatic expiry worker.
 
 **Recover.** Confirm nothing succeeded — check `AllowedRequests` from that source
 for 2xx responses to unusual paths.
@@ -73,7 +72,7 @@ for 2xx responses to unusual paths.
 
 ## 3. Origin bypass suspected
 
-**Symptom:** the `origin-bypass` assertion fails in CI, or the origin bucket shows
+**Symptom:** the prod `origin-bypass` assertion fails, or the origin bucket shows
 traffic that did not come through CloudFront.
 
 This is the failure mode this project exists to prevent. Treat it as an incident.
@@ -85,7 +84,7 @@ terraform -chdir=envs/prod output origin_bypass_url
 curl -sS -o /dev/null -w '%{http_code}\n' "$(terraform -chdir=envs/prod output -raw origin_bypass_url)"
 ```
 
-Anything other than `403` is a confirmed bypass.
+A direct 200 serving the site confirms exposure. Investigate timeouts, redirects and other errors separately.
 
 **Contain immediately**
 

@@ -1,5 +1,5 @@
 output "state_bucket" {
-  description = "Put this in every envs/*/backend.tf."
+  description = "Use for -backend-config=bucket=..., TF_VAR_state_bucket and the AWS_STATE_BUCKET GitHub variable."
   value       = aws_s3_bucket.state.id
 }
 

@@ -36,10 +36,6 @@ from enum import Enum
 
 import requests
 
-# Must stay in step with local.blocked_body / local.rate_limited_body in
-# modules/waf/main.tf. The Terraform side is the source of truth.
-WAF_BODY_MARKERS = ("\"error\": \"blocked\"", "\"error\": \"rate_limited\"")
-
 
 class Verdict(str, Enum):
     """What happened to one request."""
@@ -62,6 +58,9 @@ def classify(response: requests.Response) -> Probe:
     """Classify a response that actually came back."""
     body = response.text or ""
     elapsed = response.elapsed.total_seconds() * 1000 if response.elapsed else None
+
+    if response.status_code >= 500:
+        return Probe(Verdict.ERROR, response.status_code, "server error", elapsed)
 
     if response.status_code in (403, 429) and _looks_like_waf(body):
         return Probe(
@@ -88,9 +87,9 @@ def _looks_like_waf(body: str) -> bool:
     try:
         payload = json.loads(body)
     except (ValueError, TypeError):
-        return any(marker.replace(" ", "") in body.replace(" ", "") for marker in WAF_BODY_MARKERS)
+        return False
 
-    return isinstance(payload, dict) and payload.get("error") in {"blocked", "rate_limited"}
+    return isinstance(payload, dict) and payload.get("error") in ("blocked", "rate_limited")
 
 
 def probe(

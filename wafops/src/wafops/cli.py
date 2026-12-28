@@ -122,6 +122,8 @@ def report_generate(
 
     write_report(out, config, sections)
     console.print(f"[green]Evidence written to {out}[/]")
+    if any(not result.passed for results in sections.values() for result in results):
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

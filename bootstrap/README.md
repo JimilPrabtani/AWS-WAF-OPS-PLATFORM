@@ -33,16 +33,23 @@ export AWS_PROFILE=wafops-deploy
 aws sts get-caller-identity     # should show WAFOpsDeployRole
 ```
 
-**2. Point the environments at the state bucket.** Edit
-`envs/dev/backend.tf` and `envs/prod/backend.tf`, replacing
-`REPLACE_ME_STATE_BUCKET`. Backend blocks cannot take variables — that is a
-Terraform limitation, not an oversight.
+**2. Configure state.** From the bootstrap directory, run
+
+```bash
+export AWS_STATE_BUCKET="$(terraform output -raw state_bucket)"
+export TF_VAR_state_bucket="$AWS_STATE_BUCKET"
+terraform -chdir=../envs/dev init -backend-config="bucket=$AWS_STATE_BUCKET"
+```
+
+Use the same bucket for each root. Existing deployments should verify the
+bucket and key before running `init -reconfigure` with the same bucket.
 
 **3. Set the CI variables.** In the GitHub repository, under
 *Settings → Secrets and variables → Actions → Variables*:
 
 | Variable | Value |
 |---|---|
+| `AWS_STATE_BUCKET` | `terraform output -raw state_bucket` |
 | `AWS_PLAN_ROLE` | `terraform output -raw plan_role_arn` |
 | `AWS_APPLY_ROLE` | `terraform output -raw apply_role_arn` |
 
@@ -50,9 +57,10 @@ These are **variables, not secrets** — role ARNs are not sensitive, and nothin
 here is. That is the point of OIDC.
 
 **4. Create the GitHub Environments.** Under *Settings → Environments*, create
-`dev` and `prod`, and add yourself as a required reviewer on `prod`.
+`dev` and `prod`, restrict deployment branches to `main`, and configure required reviewers.
+The scheduled dev run waits for approval when reviewers are required.
 
-This is what makes the apply role safe: GitHub only mints a token with an
+The environment settings enforce approvals. GitHub only mints a token with an
 `environment:` subject after those protection rules pass, and the apply role's
 trust policy accepts nothing else.
 

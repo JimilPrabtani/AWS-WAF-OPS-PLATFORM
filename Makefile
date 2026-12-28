@@ -6,6 +6,7 @@
 ENV     ?= dev
 CHDIR    = -chdir=envs/$(ENV)
 TF      ?= terraform
+export TF_VAR_state_bucket = $(AWS_STATE_BUCKET)
 
 .DEFAULT_GOAL := help
 .PHONY: help init fmt validate lint policy test plan apply deploy destroy attack falsepos verify evidence cost check
@@ -14,7 +15,7 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 init: ## terraform init for $(ENV)
-	$(TF) $(CHDIR) init
+	$(TF) $(CHDIR) init -backend-config="bucket=$(AWS_STATE_BUCKET)"
 
 fmt: ## Rewrite all HCL to canonical format
 	$(TF) fmt -recursive
@@ -34,7 +35,10 @@ policy: ## Checkov + custom Conftest policies against a plan
 	checkov -f tfplan.json --framework terraform_plan --quiet
 	conftest test --policy policies/conftest tfplan.json
 
-check: fmt validate lint test ## Everything that runs without AWS credentials
+check: validate lint test ## Check initialized infrastructure and offline tests
+	$(TF) fmt -check -recursive
+	python -m pytest wafops/tests
+	node --check modules/api/src/handler.mjs
 
 plan: ## Show what would change in $(ENV)
 	$(TF) $(CHDIR) plan
@@ -45,6 +49,7 @@ apply: ## Apply $(ENV)
 deploy: apply ## Alias for apply
 
 destroy: ## Tear $(ENV) down. Run this. Every time.
+	$(if $(filter dev prod,$(ENV)),,$(error destroy is limited to dev and prod))
 	$(TF) $(CHDIR) destroy
 
 attack: ## Run the attack vector suite against $(ENV)
@@ -56,7 +61,7 @@ falsepos: ## Run the legitimate-traffic suite against $(ENV)
 verify: ## Assert the origin cannot be reached directly (prod only)
 	wafops verify bypass --env $(ENV)
 
-evidence: ## Produce the evidence bundle for docs/evidence/
+evidence: ## Produce the evidence bundle in reports/
 	wafops report generate --env $(ENV)
 
 cost: ## Estimated cost of the current plan

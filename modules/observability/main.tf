@@ -7,10 +7,10 @@
 # ---------------------------------------------------------------------------
 
 locals {
-  common_dimensions = {
-    WebACL = var.web_acl_name
-    Region = var.metric_region_dimension
-  }
+  regional_dimensions = var.metric_region_dimension == "CloudFront" ? {} : { Region = var.metric_region_dimension }
+  common_dimensions   = merge({ WebACL = var.web_acl_name }, local.regional_dimensions)
+  region_metric_pairs = flatten([for key, value in local.regional_dimensions : [key, value]])
+  waf_dimensions      = concat(["WebACL", var.web_acl_name, "Rule", "ALL"], local.region_metric_pairs)
 
   metric_namespace = "WAFOps/${var.name}"
 }
@@ -291,12 +291,12 @@ resource "aws_cloudwatch_dashboard" "waf" {
         properties = {
           title  = "Allowed vs blocked"
           view   = "timeSeries"
-          region = var.metric_region_dimension == "CloudFront" ? "us-east-1" : var.metric_region_dimension
+          region = local.dashboard_region
           stat   = "Sum"
           period = 300
           metrics = [
-            ["AWS/WAFV2", "AllowedRequests", "WebACL", var.web_acl_name, "Region", var.metric_region_dimension, "Rule", "ALL"],
-            [".", "BlockedRequests", ".", ".", ".", ".", ".", "."],
+            concat(["AWS/WAFV2", "AllowedRequests"], local.waf_dimensions),
+            concat(["AWS/WAFV2", "BlockedRequests"], local.waf_dimensions),
           ]
         }
       },
@@ -307,13 +307,16 @@ resource "aws_cloudwatch_dashboard" "waf" {
         width  = 12
         height = 6
         properties = {
-          title  = "Counted matches (rules not yet promoted to BLOCK)"
+          title  = "Counted requests by rule"
           view   = "timeSeries"
-          region = var.metric_region_dimension == "CloudFront" ? "us-east-1" : var.metric_region_dimension
+          region = local.dashboard_region
           stat   = "Sum"
           period = 300
           metrics = [
-            ["AWS/WAFV2", "CountedRequests", "WebACL", var.web_acl_name, "Region", var.metric_region_dimension, "Rule", "ALL"],
+            for rule in var.counted_rules : concat(
+              ["AWS/WAFV2", "CountedRequests", "WebACL", var.web_acl_name, "Rule", rule],
+              local.region_metric_pairs
+            )
           ]
         }
       },
@@ -325,7 +328,7 @@ resource "aws_cloudwatch_dashboard" "waf" {
         height = 8
         properties = {
           title  = "Top blocked source addresses (last 3h)"
-          region = var.metric_region_dimension == "CloudFront" ? "us-east-1" : var.metric_region_dimension
+          region = local.dashboard_region
           view   = "table"
           query  = <<-EOQ
             SOURCE '${var.log_group_name}'
@@ -394,6 +397,7 @@ resource "aws_cloudwatch_log_subscription_filter" "waf_central" {
   filter_pattern  = ""
   destination_arn = var.central_log_firehose_arn
   role_arn        = aws_iam_role.log_subscription[0].arn
+  depends_on      = [aws_iam_role_policy.log_subscription]
 }
 
 resource "aws_cloudwatch_log_subscription_filter" "lambda_central" {
@@ -404,6 +408,7 @@ resource "aws_cloudwatch_log_subscription_filter" "lambda_central" {
   filter_pattern  = ""
   destination_arn = var.central_log_firehose_arn
   role_arn        = aws_iam_role.log_subscription[0].arn
+  depends_on      = [aws_iam_role_policy.log_subscription]
 }
 
 resource "aws_cloudwatch_log_subscription_filter" "api_access_central" {
@@ -414,4 +419,5 @@ resource "aws_cloudwatch_log_subscription_filter" "api_access_central" {
   filter_pattern  = ""
   destination_arn = var.central_log_firehose_arn
   role_arn        = aws_iam_role.log_subscription[0].arn
+  depends_on      = [aws_iam_role_policy.log_subscription]
 }

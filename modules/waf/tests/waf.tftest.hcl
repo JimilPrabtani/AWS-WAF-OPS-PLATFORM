@@ -160,3 +160,28 @@ run "rejects_single_statement_or" {
 
   expect_failures = [var.rules]
 }
+
+run "rejects_managed_allow_override" {
+  command = plan
+  variables {
+    rules = [{
+      name     = "Common"
+      priority = 30
+      type     = "managed"
+      mode     = "BLOCK"
+      config = {
+        managed_rule_group_name = "AWSManagedRulesCommonRuleSet"
+        rule_action_overrides   = { SizeRestrictions_BODY = "ALLOW" }
+      }
+    }]
+  }
+  expect_failures = [var.rules]
+}
+
+run "sampling_stays_disabled" {
+  command = plan
+  assert {
+    condition     = !aws_wafv2_web_acl.this.visibility_config[0].sampled_requests_enabled
+    error_message = "Request samples bypass log redaction."
+  }
+}

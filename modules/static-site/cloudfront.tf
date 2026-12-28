@@ -64,6 +64,26 @@ resource "aws_cloudfront_response_headers_policy" "site" {
   }
 }
 
+# Only the static cache behavior rewrites extensionless browser routes.
+# API errors retain their original status and body.
+resource "aws_cloudfront_function" "spa" {
+  count   = var.spa_fallback ? 1 : 0
+  name    = "${var.name}-spa"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var request = event.request;
+      if ((request.method === "GET" || request.method === "HEAD") &&
+          request.uri !== "/api" && request.uri.indexOf("/api/") !== 0 &&
+          request.uri.split("/").pop().indexOf(".") === -1) {
+        request.uri = "/index.html";
+      }
+      return request;
+    }
+  JS
+}
+
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   comment             = "${var.name} - WAF Ops Platform edge"
@@ -117,6 +137,14 @@ resource "aws_cloudfront_distribution" "site" {
 
     compress = true
 
+    dynamic "function_association" {
+      for_each = aws_cloudfront_function.spa
+      content {
+        event_type   = "viewer-request"
+        function_arn = function_association.value.arn
+      }
+    }
+
     # Modern policy attachments. The prototype used the legacy forwarded_values
     # block, which AWS has deprecated in favour of these.
     cache_policy_id            = data.aws_cloudfront_cache_policy.selected.id
@@ -137,21 +165,6 @@ resource "aws_cloudfront_distribution" "site" {
       cache_policy_id            = data.aws_cloudfront_cache_policy.api_no_cache[0].id
       origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.api_all_viewer[0].id
       response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
-    }
-  }
-
-  # SPA deep links: client-side routes like /trip/42 have no S3 key, so the
-  # origin's miss must come back as index.html. Only 404 is mapped, NEVER 403:
-  # CloudFront applies custom error pages to WAF-blocked responses too, so a
-  # 403 mapping would turn every WAF block into a 200 and falsify the attack
-  # suite's verdicts. The bucket policy grants CloudFront s3:ListBucket
-  # precisely so missing keys surface as 404 rather than 403.
-  dynamic "custom_error_response" {
-    for_each = var.spa_fallback ? [404] : []
-    content {
-      error_code         = custom_error_response.value
-      response_code      = 200
-      response_page_path = "/index.html"
     }
   }
 

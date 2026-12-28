@@ -1,0 +1,74 @@
+direction right
+colorMode pastel
+styleMode plain
+typeface clean
+
+GitHub Actions [icon: github]
+AWS STS [icon: aws-sts]
+Terraform [icon: terraform]
+State [icon: aws-s3, label: "S3 state + locks"]
+Clients [icon: users]
+
+Dev [color: teal, label: "Dev · Regional"] {
+  ALB [icon: aws-elb-application-load-balancer, label: "HTTP ALB"]
+  Regional ACL [icon: aws-waf]
+  Fixed response [icon: check-circle, label: "Fixed HTTP 200"]
+}
+Prod [color: blue, label: "Prod · us-east-1"] {
+  CloudFront [icon: aws-cloudfront]
+  Edge ACL [icon: aws-waf, label: "CloudFront Web ACL"]
+  Private origin [icon: aws-s3, label: "Private S3"]
+  Wandor [color: purple, label: "Optional Wandor API"] {
+    Gateway [icon: aws-api-gateway, label: "HTTP API · JWT"]
+    Lambda [icon: aws-lambda, label: "Lambda · origin check"]
+  }
+}
+Data [color: purple, label: "Persistent app data"] {
+  Cognito [icon: aws-cognito]
+  DynamoDB [icon: aws-dynamodb]
+  Secrets [icon: aws-secrets-manager, label: "Secrets Manager"]
+  RUM [icon: aws-cloudwatch, label: "CloudWatch RUM"]
+}
+Monitoring [color: orange] {
+  Logs [icon: aws-cloudwatch, label: "CloudWatch Logs"]
+  Alarms [icon: aws-cloudwatch, label: "Dashboard + alarms"]
+  Alerts [icon: aws-sns, label: "SNS alerts"]
+}
+Security [color: gray, label: "Persistent security baseline"] {
+  Findings [icon: aws-security-hub, label: "Security Hub · Config · GuardDuty · Access Analyzer"]
+  CloudTrail [icon: aws-cloudtrail]
+  Events [icon: aws-eventbridge, label: "EventBridge"]
+  Security SNS [icon: aws-sns]
+  Firehose [icon: aws-kinesis-data-firehose]
+  Archive [icon: aws-s3, label: "Audit archive"]
+  Budget [icon: aws-budgets]
+}
+
+GitHub Actions > AWS STS: OIDC
+AWS STS > Terraform: role session
+Terraform > State: versioned state
+Terraform --> Dev: deploy
+Terraform --> Prod: deploy
+Clients > ALB: HTTP
+ALB > Regional ACL: inspect
+Regional ACL > Fixed response: allow
+Clients > CloudFront: HTTPS
+CloudFront > Edge ACL: inspect
+Edge ACL > Private origin: static · OAC
+Edge ACL > Gateway: /api/* · origin header
+Gateway > Lambda: authorized routes
+Cognito --> Gateway: JWT issuer
+Lambda > DynamoDB: trips
+Lambda > Secrets: AI keys
+Clients --> RUM: optional telemetry
+Regional ACL > Logs: 3 days
+Edge ACL > Logs: 7 days
+Lambda > Logs: execution
+Gateway > Logs: access
+Logs > Alarms: metric filters
+Alarms > Alerts: notify
+Logs --> Firehose: optional prod export
+Firehose > Archive
+Findings > Events
+Events > Security SNS
+CloudTrail > Security SNS: tamper alarm

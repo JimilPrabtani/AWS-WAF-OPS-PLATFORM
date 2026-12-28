@@ -4,7 +4,7 @@
 > this repository claims enforcement that this document does not support, which
 > is why `AWSCommonRuleSet` is still `COUNT` in both environments.
 >
-> Leaving this honest is deliberate. "Two rules are still counting because I
+> Leaving this honest is deliberate. "The Common Rule Set is still counting because I
 > haven't measured yet" is a defensible position; a coverage table claiming
 > enforcement you cannot evidence is not.
 
@@ -21,6 +21,7 @@ rule that is working exactly as designed.
 1. **Deploy dev** with the group in COUNT (its current state).
 
    ```bash
+   make ENV=dev init
    make ENV=dev apply
    ```
 

@@ -29,9 +29,9 @@ deny contains msg if {
 deny contains msg if {
 	bucket := input.resource_changes[_]
 	bucket.type == "aws_s3_bucket"
-	bucket.change.actions[_] == "create"
+	bucket.change.after != null
 
-	not has_public_access_block(bucket.change.after.bucket)
+	not has_public_access_block(bucket)
 
 	msg := sprintf(
 		"%s is created without a corresponding aws_s3_bucket_public_access_block.",
@@ -39,16 +39,30 @@ deny contains msg if {
 	)
 }
 
-has_public_access_block(bucket_name) if {
+has_public_access_block(bucket) if {
 	pab := input.resource_changes[_]
 	pab.type == "aws_s3_bucket_public_access_block"
-	pab.change.after.bucket == bucket_name
+	pab.change.after != null
+    bucket.change.after.bucket
+    pab.change.after.bucket == bucket.change.after.bucket
+}
+
+has_public_access_block(bucket) if {
+    bucket.address == "module.site.aws_s3_bucket.site"
+    pab := input.resource_changes[_]
+    pab.address == "module.site.aws_s3_bucket_public_access_block.site"
+    pab.change.after != null
+    resource := input.configuration.root_module.module_calls.site.module.resources[_]
+    resource.address == "aws_s3_bucket_public_access_block.site"
+    resource.expressions.bucket.references[_] == "aws_s3_bucket.site.id"
 }
 
 deny contains msg if {
 	policy := input.resource_changes[_]
 	policy.type == "aws_s3_bucket_policy"
-	contains(policy.change.after.policy, "\"Principal\":\"*\"")
+	statement := json.unmarshal(policy.change.after.policy).Statement[_]
+    statement.Effect == "Allow"
+    statement.Principal == "*"
 
 	msg := sprintf("%s grants access to Principal \"*\".", [policy.address])
 }

@@ -14,4 +14,4 @@ allowed_origins = ["^https://.*\\.cloudfront\\.net$"]
 
 # The wandor build to serve. Run `npm run build` in wandor first.
 # Leave unset to serve the placeholder page instead.
-content_dir = "../../../wandor/dist"
+# content_dir = "../../../wandor/dist"

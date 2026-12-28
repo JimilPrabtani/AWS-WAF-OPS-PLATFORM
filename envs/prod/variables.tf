@@ -54,3 +54,20 @@ variable "central_log_firehose_arn" {
   type        = string
   default     = null
 }
+
+variable "state_bucket" {
+  description = "State bucket passed to init. Required when loading the persistent application state."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.content_dir == null || try(length(trimspace(var.state_bucket)) > 0, false)
+    error_message = "Set TF_VAR_state_bucket to the bootstrap state bucket for the Wandor deployment."
+  }
+}
+
+variable "blocked_ip_cidrs" {
+  description = "IPv4 CIDRs to block across all rules."
+  type        = list(string)
+  default     = []
+}

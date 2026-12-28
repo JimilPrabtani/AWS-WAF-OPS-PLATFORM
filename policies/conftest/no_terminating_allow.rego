@@ -24,3 +24,12 @@ deny contains msg if {
 		[acl.address, rule.name],
 	)
 }
+
+deny contains msg if {
+    acl := input.resource_changes[_]
+    acl.type == "aws_wafv2_web_acl"
+    rule := acl.change.after.rule[_]
+    override := rule.statement[_].managed_rule_group_statement[_].rule_action_override[_]
+    count(override.action_to_use[_].allow) > 0
+    msg := sprintf("%s contains a managed ALLOW override for %q.", [acl.address, override.name])
+}

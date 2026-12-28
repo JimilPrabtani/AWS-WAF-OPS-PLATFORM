@@ -8,7 +8,7 @@
 #     diff envs/dev/rules.tf envs/prod/rules.tf
 #
 # Nothing is promoted from COUNT to BLOCK here without a corresponding entry in
-# docs/RULE-TUNING-REPORT.md. Two rules are still COUNT on purpose, and the
+# docs/RULE-TUNING-REPORT.md. Three rules are still COUNT on purpose, and the
 # README's coverage table says so.
 # ---------------------------------------------------------------------------
 

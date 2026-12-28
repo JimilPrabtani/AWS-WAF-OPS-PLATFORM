@@ -82,6 +82,15 @@ variable "rules" {
     error_message = "Rule mode must be BLOCK or COUNT."
   }
 
+  validation {
+    condition = alltrue(flatten([
+      for r in var.rules : [
+        for action in values(r.config.rule_action_overrides) : contains(["BLOCK", "COUNT"], action)
+      ]
+    ]))
+    error_message = "Managed rule overrides must be BLOCK or COUNT."
+  }
+
   # This is the v1 bypass, encoded as a machine-checked invariant.
   #
   # In WAFv2 a terminating ALLOW ends rule evaluation for that request. The
@@ -154,7 +163,7 @@ variable "trusted_ip_cidrs" {
 }
 
 variable "blocked_ip_cidrs" {
-  description = "Statically blocked addresses. Auto-remediation adds entries here at runtime; ignore_changes keeps Terraform from reverting them."
+  description = "IPv4 CIDRs blocked by the Web ACL."
   type        = list(string)
   default     = []
 }

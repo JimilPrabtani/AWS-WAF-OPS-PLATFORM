@@ -105,7 +105,7 @@ resource "aws_wafv2_web_acl" "this" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = rule.value.name
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -181,7 +181,7 @@ resource "aws_wafv2_web_acl" "this" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = rule.value.name
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -191,7 +191,7 @@ resource "aws_wafv2_web_acl" "this" {
   #
   # Managed groups use override_action, not action:
   #   none  {} -> the group's own per-rule actions apply (i.e. it blocks)
-  #   count {} -> every match is counted instead, and nothing is blocked
+  #   count {} -> the group result is counted, without changing internal evaluation
   #
   # rule_action_overrides is the tuning surface. It replaces the deprecated
   # `excluded_rules` argument and can downgrade a single noisy sub-rule to COUNT
@@ -231,10 +231,6 @@ resource "aws_wafv2_web_acl" "this" {
                   for_each = rule_action_override.value == "COUNT" ? [1] : []
                   content {}
                 }
-                dynamic "allow" {
-                  for_each = rule_action_override.value == "ALLOW" ? [1] : []
-                  content {}
-                }
                 dynamic "block" {
                   for_each = rule_action_override.value == "BLOCK" ? [1] : []
                   content {}
@@ -261,7 +257,7 @@ resource "aws_wafv2_web_acl" "this" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = rule.value.name
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -315,7 +311,7 @@ resource "aws_wafv2_web_acl" "this" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = rule.value.name
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -418,7 +414,7 @@ resource "aws_wafv2_web_acl" "this" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = rule.value.name
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -493,7 +489,7 @@ resource "aws_wafv2_web_acl" "this" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = rule.value.name
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -501,6 +497,6 @@ resource "aws_wafv2_web_acl" "this" {
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = replace(var.name, "-", "")
-    sampled_requests_enabled   = true
+    sampled_requests_enabled   = false
   }
 }

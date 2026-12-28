@@ -41,7 +41,7 @@ const json = (statusCode, body) => ({
 
 export async function handler(event) {
   // Requests that skip CloudFront skip the WAF; refuse them.
-  if (event.headers?.["x-origin-verify"] !== process.env.ORIGIN_VERIFY) {
+  if (!process.env.ORIGIN_VERIFY || event.headers?.["x-origin-verify"] !== process.env.ORIGIN_VERIFY) {
     return json(403, { error: "forbidden" });
   }
 
@@ -55,7 +55,7 @@ export async function handler(event) {
     if (route === "DELETE /api/trips/{id}") return await remove(sub, event);
     return json(404, { error: "not_found" });
   } catch (err) {
-    console.error("UNHANDLED", err);
+    console.error("UNHANDLED", err.name);
     return json(500, { error: "internal" });
   }
 }
@@ -74,7 +74,9 @@ async function list(sub) {
 }
 
 async function remove(sub, event) {
-  const id = decodeURIComponent(event.pathParameters?.id ?? "");
+  let id;
+  try { id = decodeURIComponent(event.pathParameters?.id ?? ""); }
+  catch { return json(400, { error: "bad_id" }); }
   if (!id.startsWith("trip#")) return json(400, { error: "bad_id" });
   await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { userId: sub, sk: id } }));
   return json(200, { deleted: id });
@@ -86,9 +88,12 @@ async function generate(sub, event) {
 
   // LLM01: hard caps + control-character strip before anything reaches a prompt.
   const clean = (s, max) => String(s ?? "").replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, max);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json(400, { error: "bad_json" });
+  }
   const destination = clean(body.destination, 100);
   const preferences = clean(body.preferences, 500);
-  const days = Number.parseInt(body.days, 10);
+  const days = Number(body.days);
   if (!destination) return json(400, { error: "destination_required" });
   if (!Number.isInteger(days) || days < 1 || days > 30) {
     return json(400, { error: "days_must_be_1_to_30" });
@@ -114,8 +119,9 @@ async function generate(sub, event) {
   let itinerary, provider;
   try {
     ({ itinerary, provider } = await generateItinerary(destination, days, preferences));
+
   } catch (err) {
-    console.error("AI_FAILED", err.message);
+    console.error("AI_FAILED", err.name);
     // Give the slot back — the user got nothing for it.
     await ddb.send(new UpdateCommand({
       TableName: TABLE,
@@ -184,9 +190,13 @@ Preferences: ${preferences || "none given"}
 
 function validateItinerary(obj, days) {
   if (!obj || typeof obj !== "object") return false;
-  if (typeof obj.title !== "string" || typeof obj.summary !== "string") return false;
+  if (typeof obj.title !== "string" || typeof obj.summary !== "string" ||
+      typeof obj.budgetEstimate !== "string" || !Array.isArray(obj.insiderTips) ||
+      !obj.insiderTips.every(tip => typeof tip === "string")) return false;
   if (!Array.isArray(obj.days) || obj.days.length !== days) return false;
-  return obj.days.every((d) =>
+  return obj.days.every((d, index) =>
+    d && d.day === index + 1 && typeof d.theme === "string" &&
+    Array.isArray(d.food) && d.food.every(item => typeof item === "string") &&
     typeof d.morning === "string" && typeof d.afternoon === "string" && typeof d.evening === "string");
 }
 
@@ -195,7 +205,10 @@ function validateItinerary(obj, days) {
 const PROVIDER_TIMEOUT_MS = 12000;
 
 async function generateItinerary(destination, days, preferences) {
-  const keys = await getKeys();
+  const keys = await getKeys().catch((err) => {
+    keysPromise = undefined;
+    throw err;
+  });
   const prompt = userPrompt(destination, days, preferences);
 
   try {

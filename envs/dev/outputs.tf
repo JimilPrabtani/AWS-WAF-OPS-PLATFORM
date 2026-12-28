@@ -48,3 +48,7 @@ output "origin_bypass_url" {
   description = "Not applicable to dev -- the ALB has no separate origin to bypass."
   value       = null
 }
+
+output "region" {
+  value = var.region
+}

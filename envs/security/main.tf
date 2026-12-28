@@ -55,7 +55,7 @@ resource "aws_sns_topic_policy" "security" {
 
 resource "aws_s3_bucket" "trail" {
   bucket        = "${var.name}-trail-${data.aws_caller_identity.current.account_id}"
-  force_destroy = true
+  force_destroy = false
 }
 
 resource "aws_s3_bucket_public_access_block" "trail" {
@@ -208,7 +208,7 @@ resource "aws_cloudwatch_metric_alarm" "trail_tamper" {
 
 resource "aws_s3_bucket" "config" {
   bucket        = "${var.name}-config-${data.aws_caller_identity.current.account_id}"
-  force_destroy = true
+  force_destroy = false
 }
 
 resource "aws_s3_bucket_public_access_block" "config" {
@@ -433,7 +433,7 @@ resource "aws_cloudwatch_event_target" "config_noncompliant" {
 
 resource "aws_s3_bucket" "audit_archive" {
   bucket        = "${var.name}-audit-archive-${data.aws_caller_identity.current.account_id}"
-  force_destroy = true
+  force_destroy = false
 }
 
 resource "aws_s3_bucket_public_access_block" "audit_archive" {
@@ -514,7 +514,13 @@ resource "aws_cloudwatch_log_group" "firehose" {
   retention_in_days = 14
 }
 
+resource "aws_cloudwatch_log_stream" "firehose" {
+  name           = "S3Delivery"
+  log_group_name = aws_cloudwatch_log_group.firehose.name
+}
+
 resource "aws_kinesis_firehose_delivery_stream" "central_logs" {
+  depends_on  = [aws_iam_role_policy.central_logs]
   name        = "${var.name}-central-logs"
   destination = "extended_s3"
 
@@ -527,7 +533,7 @@ resource "aws_kinesis_firehose_delivery_stream" "central_logs" {
     cloudwatch_logging_options {
       enabled         = true
       log_group_name  = aws_cloudwatch_log_group.firehose.name
-      log_stream_name = "S3Delivery"
+      log_stream_name = aws_cloudwatch_log_stream.firehose.name
     }
   }
 }

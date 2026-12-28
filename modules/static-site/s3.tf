@@ -82,27 +82,6 @@ data "aws_iam_policy_document" "site" {
     }
   }
 
-  # ListBucket makes S3 answer 404 (not 403) for keys that do not exist, which
-  # the SPA fallback in cloudfront.tf depends on: only 404 can be mapped to
-  # index.html, because a 403 mapping would also rewrite WAF block responses.
-  statement {
-    sid    = "AllowCloudFrontListForCleanNotFound"
-    effect = "Allow"
-
-    principals {
-      type        = "Service"
-      identifiers = ["cloudfront.amazonaws.com"]
-    }
-
-    actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.site.arn]
-
-    condition {
-      test     = "StringEquals"
-      variable = "AWS:SourceArn"
-      values   = [aws_cloudfront_distribution.site.arn]
-    }
-  }
 }
 
 resource "aws_s3_bucket_policy" "site" {
